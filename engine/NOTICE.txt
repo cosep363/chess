@@ -1,0 +1,7 @@
+Stockfish 19
+Copyright the Stockfish developers. Licensed under GPLv3; see Copying.txt and AUTHORS.
+The unmodified Windows x86-64 universal executable is from the official sf_19 release.
+Corresponding source, including the NNUE network, is in stockfish-19-corresponding-source.zip.
+Upstream https://github.com/official-stockfish/Stockfish/tree/sf_19
+Network SHA-256 1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2
+The game communicates with Stockfish as a separate process using UCI.
