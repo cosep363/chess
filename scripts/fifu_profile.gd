@@ -15,6 +15,10 @@ var games: Array = []       # one per finished game, oldest first
 var tournaments: Array = [] # one per finished tournament the player took part in
 var look: Dictionary = {}   # character customization selections
 
+# Headless runs leave the player's career alone unless a test sets a path.
+static func default_path() -> String:
+    return "" if DisplayServer.get_name() == "headless" else PATH
+
 # An empty file path gives a throwaway profile that never touches the disk.
 static func open(file_path: String = PATH, legacy_path: String = LEGACY_PATH):
     var profile = new()

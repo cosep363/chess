@@ -1984,7 +1984,9 @@ func _show_player_card(own: bool = false) -> void:
     if info.is_empty(): return
     if own:
         var event = tournament_view.event
-        info.rating = tournament_view.profile().rating_status(event.rounds.size() >= event.total_rounds)
+        var career = tournament_view.profile()
+        info.rating = career.rating_status(event.rounds.size() >= event.total_rounds)
+        info.look = career.look
     player_card = PlayerCard.new()
     add_child(player_card)
     player_card.open(info)

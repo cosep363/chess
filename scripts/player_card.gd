@@ -2,6 +2,7 @@ extends Control
 # In-game player card overlay. The six stats are estimates derived from Elo and style.
 
 const Coach = preload("res://scripts/coach.gd")
+const CharacterArt = preload("res://scripts/character_art.gd")
 const Catalog = preload("res://scripts/experience_catalog.gd")
 const Country = preload("res://scripts/country.gd")
 const Portrait = preload("res://scripts/coach_portrait.gd")
@@ -100,7 +101,10 @@ func open(info: Dictionary) -> void:
         box.add_child(face)
     else:
         var picture: Control
-        if info.tier == "Tournament":
+        if info.has("look"):
+            picture = TextureRect.new()
+            picture.texture = CharacterArt.texture(info.look, 140)
+        elif info.tier == "Tournament":
             picture = TextureRect.new()
             picture.texture = Country.avatar(info.name, 140)
         else:

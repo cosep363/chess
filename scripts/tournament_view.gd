@@ -23,8 +23,8 @@ var saved_hash := 0
 
 const PlayerRating = preload("res://scripts/player_rating.gd")
 const FifuProfile = preload("res://scripts/fifu_profile.gd")
-# Headless runs leave the player's career alone unless a test points this at a file.
-var profile_path := "" if DisplayServer.get_name() == "headless" else FifuProfile.PATH
+var profile_path := FifuProfile.default_path()
+const CharacterArt = preload("res://scripts/character_art.gd")
 var rating_label: Label
 const Country = preload("res://scripts/country.gd")
 
@@ -252,6 +252,11 @@ func _round_changed(index: int) -> void:
     selected_round = index
     _show_results()
 
+# The player's own character for their entry, the usual avatar for everyone else.
+func _avatar(p: Dictionary) -> Texture2D:
+    if int(p.id) == event.human_id: return CharacterArt.texture(profile().look, 28)
+    return Country.avatar(str(p.name))
+
 func _refresh() -> void:
     if persistence_enabled and DisplayServer.get_name() != "headless":
         var data := event.export_state()
@@ -292,7 +297,7 @@ func _refresh() -> void:
         for col in range(values.size()):
             row.set_text(col, values[col])
         var country: String = Country.of_player(str(p.name), str(p.fed))
-        row.set_icon(1, Country.avatar(str(p.name)))
+        row.set_icon(1, _avatar(p))
         row.add_button(1, Country.flag(country, 16), -1, true, Country.NAMES.get(country, "No country"))
         row.set_tooltip_text(1, str(p.fed) + " · Simulated strength " + str(p.strength))
         if finished and rank == 1:
@@ -333,7 +338,7 @@ func _show_results() -> void:
         board_number += 1
 
 func _add_entrant(p: Dictionary) -> void:
-    results.add_image(Country.avatar(str(p.name)), 22, 22)
+    results.add_image(_avatar(p), 22, 22)
     results.push_meta(int(p.id))
     results.add_text(" " + str(p.name) + " ")
     results.pop()
@@ -343,7 +348,9 @@ func _open_card(id: Variant) -> void:
     var Card = load("res://scripts/player_card.gd")
     var card = Card.new()
     add_child(card)
-    card.open(Card.info_for_player(event.players[int(id)]))
+    var info: Dictionary = Card.info_for_player(event.players[int(id)])
+    if int(id) == event.human_id: info.look = profile().look
+    card.open(info)
 
 func _rules() -> void:
     var dialog := AcceptDialog.new()

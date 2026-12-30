@@ -22,6 +22,11 @@ var time_picker: OptionButton
 var side_picker: OptionButton
 var setup_face: Control
 const PlayerCard = preload("res://scripts/player_card.gd")
+const CustomizeScreen = preload("res://scripts/customize_screen.gd")
+const CharacterArt = preload("res://scripts/character_art.gd")
+var career_path := CustomizeScreen.FifuProfile.default_path()
+var customize_button: Button
+var customize_screen: Control
 var setup: VBoxContainer
 var name_edit: LineEdit
 var opponent_edit: LineEdit
@@ -264,6 +269,15 @@ func _victorian(settings: Button, lessons: Button) -> void:
         _gild(button)
     name_edit.add_theme_stylebox_override("normal", _plate(Color("#241b15"), 1, 8))
     lessons.text = "Tutorials"
+    customize_button = Button.new()
+    customize_button.text = "Customize Player"
+    customize_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    customize_button.custom_minimum_size = Vector2(280, 56)
+    customize_button.add_theme_constant_override("icon_max_width", 40)
+    _gild(customize_button)
+    customize_button.pressed.connect(_open_customize)
+    mode_grid.add_child(customize_button)
+    _show_character()
     # Bot, coach and local play live behind one Play button.
     var play_menu := Button.new()
     play_menu.name = "PlayMenu"
@@ -432,7 +446,19 @@ func _select_mode(index: int) -> void:
         choice_label.text = "Configure the existing Swiss-style exhibition on the next screen."
     play.text = "Open tournament" if index == 3 else "Play"
 
+func _show_character() -> void:
+    customize_button.icon = CharacterArt.texture(CustomizeScreen.FifuProfile.open(career_path).look, 80)
+
+func _open_customize() -> void:
+    if is_instance_valid(customize_screen): return
+    customize_screen = CustomizeScreen.new()
+    customize_screen.profile_path = career_path
+    customize_screen.saved.connect(_show_character)
+    add_child(customize_screen)
+
 func reset_start() -> void:
+    if is_instance_valid(customize_screen): customize_screen.close()
+    if customize_button != null: _show_character()
     if setup_overlay != null: setup_overlay.hide()
     start_pending = false
     if load_button != null: load_button.visible = FileAccess.file_exists("user://chess_game_save.dat")
