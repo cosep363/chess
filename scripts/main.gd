@@ -1564,7 +1564,7 @@ func _end_tournament_early(result: String, reason: String) -> void:
     game_over = true
     position_version += 1
     _refresh()
-    if is_instance_valid(tournament_view) and tournament_view.report_match(result):
+    if is_instance_valid(tournament_view) and tournament_view.report_match(result, history):
         tournament_result_saved = true
         tournament_match_active = false
         _clear_tournament_board()
@@ -1582,7 +1582,7 @@ func _save_tournament_result() -> void:
         result = "1–0" if end_winner == "w" else "0–1"
     elif _all_legal_moves(turn).is_empty() and _in_check(board, turn):
         result = "0–1" if turn == "w" else "1–0"
-    if is_instance_valid(tournament_view) and tournament_view.report_match(result):
+    if is_instance_valid(tournament_view) and tournament_view.report_match(result, history):
         tournament_result_saved = true
         tournament_match_active = false
         _clear_tournament_board()
@@ -1984,7 +1984,7 @@ func _show_player_card(own: bool = false) -> void:
     if info.is_empty(): return
     if own:
         var event = tournament_view.event
-        info.rating = load("res://scripts/player_rating.gd").current(event.rounds.size() >= event.total_rounds)
+        info.rating = tournament_view.profile().rating_status(event.rounds.size() >= event.total_rounds)
     player_card = PlayerCard.new()
     add_child(player_card)
     player_card.open(info)

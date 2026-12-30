@@ -45,9 +45,3 @@ static func save_data(data: Dictionary, path: String = PATH) -> void:
     var cfg := ConfigFile.new()
     for key in data: cfg.set_value("rating", key, data[key])
     cfg.save(path)
-
-static func current(finished: bool) -> String:
-    var data := load_data()
-    var games: Array = data.games
-    var over: bool = finished or (not games.is_empty() and games[-1].tournament < data.serial)
-    return status(games, over)

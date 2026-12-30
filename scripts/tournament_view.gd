@@ -22,6 +22,9 @@ var persistence_enabled := true
 var saved_hash := 0
 
 const PlayerRating = preload("res://scripts/player_rating.gd")
+const FifuProfile = preload("res://scripts/fifu_profile.gd")
+# Headless runs leave the player's career alone unless a test points this at a file.
+var profile_path := "" if DisplayServer.get_name() == "headless" else FifuProfile.PATH
 var rating_label: Label
 const Country = preload("res://scripts/country.gd")
 
@@ -178,10 +181,9 @@ func _length_changed(_index: int) -> void:
         _refresh()
 
 func _reset() -> void:
-    if persistence_enabled and DisplayServer.get_name() != "headless":
-        var data := PlayerRating.load_data()
-        data.serial += 1
-        PlayerRating.save_data(data)
+    var career = profile()
+    career.serial += 1
+    career.save()
     event.reset(length_select.get_selected_id(), randi(), roster_select.selected)
     selected_round = -1
     _refresh()
@@ -198,21 +200,42 @@ func _play() -> void:
     match_requested.emit(color, str(event.players[opponent_id].name))
     _refresh()
 
-func report_match(result: String) -> bool:
+func profile():
+    return FifuProfile.open(profile_path if persistence_enabled else "")
+
+# Records a finished game. history is the board's move list for that game.
+func report_match(result: String, history: Array = []) -> bool:
     var pair: Dictionary = event.human_pair()
-    var round_number: int = event.rounds.size()
+    var round_number: int = event.rounds.size() + 1
     var saved: bool = event.finish_round(result)
-    if saved and not pair.is_empty() and persistence_enabled and DisplayServer.get_name() != "headless":
+    if saved and not pair.is_empty():
         var white: bool = pair.white == event.human_id
-        var score := 0.5 if result == "½–½" else (1.0 if (result == "1–0") == white else 0.0)
-        var data := PlayerRating.load_data()
-        var id := "%d-%d-%d" % [data.serial, event.seed_value, round_number]
-        if PlayerRating.add(data.games, id, data.serial, int(event.players[pair.black if white else pair.white].strength), score):
-            PlayerRating.save_data(data)
+        var color := "w" if white else "b"
+        var opponent: Dictionary = event.players[pair.black if white else pair.white]
+        var career = profile()
+        # round_number - 1 keeps the IDs used by ratings recorded before the profile.
+        career.record_game({"id": career.game_id(event.seed_value, round_number - 1),
+            "name": str(opponent.name), "opponent": int(opponent.strength), "color": color,
+            "score": 0.5 if result == "½–½" else (1.0 if (result == "1–0") == white else 0.0),
+            "round": round_number, "moves": FifuProfile.move_records(history, color)})
+        if event.rounds.size() >= event.total_rounds: _record_standings(career)
+        var error: Error = career.save()
+        if error != OK: push_error("Could not save the FIFU profile: " + error_string(error))
     if saved:
         selected_round = event.rounds.size() - 1
         _refresh()
     return saved
+
+func _record_standings(career) -> void:
+    var ordered: Array = event.standings()
+    var podium := []
+    var placement := 0
+    for i in range(ordered.size()):
+        var p: Dictionary = ordered[i]
+        if p.id == event.human_id: placement = i + 1
+        if i < 3: podium.append({"name": str(p.name), "fed": str(p.fed), "score": float(p.score), "you": p.id == event.human_id})
+    career.record_tournament({"seed": event.seed_value, "roster": event.roster_index, "rounds": event.total_rounds,
+        "placement": placement, "score": float(event.players[event.human_id].score), "podium": podium})
 
 func _next() -> void:
     if event.simulate_round():
@@ -275,9 +298,9 @@ func _refresh() -> void:
         if finished and rank == 1:
             for col in range(values.size()):
                 row.set_custom_color(col, Color("#b6d98a"))
-    var rated := PlayerRating.load_data()
-    rating_label.text = "Your rating · " + PlayerRating.current(finished) + "\nUnofficial estimate, not a FIDE rating. Elo expected scores against each opponent's listed strength, fitted to all your results, with a 800 ± 250 starting point."
-    var past := PlayerRating.history(rated.games)
+    var career = profile()
+    rating_label.text = "Your rating · " + career.rating_status(finished) + "\nUnofficial estimate, not a FIDE rating. Elo expected scores against each opponent's listed strength, fitted to all your results, with a 800 ± 250 starting point."
+    var past := PlayerRating.history(career.games)
     if past != "": rating_label.text += "\nHistory · " + past
     round_select.clear()
     for i in range(count):
