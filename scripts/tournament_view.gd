@@ -22,6 +22,13 @@ var persistence_enabled := true
 var saved_hash := 0
 
 const PlayerRating = preload("res://scripts/player_rating.gd")
+const FifuProfile = preload("res://scripts/fifu_profile.gd")
+var profile_path := FifuProfile.default_path()
+const Podium = preload("res://scripts/podium.gd")
+var podium: Control
+var ceremony_shown := "" # the finished tournament already celebrated this session
+var replay_button: Button
+const CharacterArt = preload("res://scripts/character_art.gd")
 var rating_label: Label
 const Country = preload("res://scripts/country.gd")
 
@@ -32,6 +39,7 @@ func _ready() -> void:
             var data = file.get_var(false)
             if data is Dictionary: event.import_state(data)
     _build()
+    visibility_changed.connect(_on_visibility_changed)
     for i in range(length_select.item_count):
         if length_select.get_item_id(i) == event.total_rounds: length_select.select(i)
     roster_select.select(event.roster_index)
@@ -108,6 +116,14 @@ func _build() -> void:
     reset.text = "New tournament"
     reset.pressed.connect(_reset)
     toolbar.add_child(reset)
+    var my_card := Button.new()
+    my_card.text = "My player card"
+    my_card.pressed.connect(func(): _show_card(own_card_info()))
+    toolbar.add_child(my_card)
+    replay_button = Button.new()
+    replay_button.text = "Award ceremony"
+    replay_button.pressed.connect(show_ceremony)
+    toolbar.add_child(replay_button)
     var rules := Button.new()
     rules.text = "Rules"
     rules.pressed.connect(_rules)
@@ -178,10 +194,11 @@ func _length_changed(_index: int) -> void:
         _refresh()
 
 func _reset() -> void:
-    if persistence_enabled and DisplayServer.get_name() != "headless":
-        var data := PlayerRating.load_data()
-        data.serial += 1
-        PlayerRating.save_data(data)
+    var career = profile()
+    career.serial += 1
+    career.save()
+    _close_ceremony()
+    ceremony_shown = ""
     event.reset(length_select.get_selected_id(), randi(), roster_select.selected)
     selected_round = -1
     _refresh()
@@ -198,21 +215,42 @@ func _play() -> void:
     match_requested.emit(color, str(event.players[opponent_id].name))
     _refresh()
 
-func report_match(result: String) -> bool:
+func profile():
+    return FifuProfile.open(profile_path if persistence_enabled else "")
+
+# Records a finished game. history is the board's move list for that game.
+func report_match(result: String, history: Array = []) -> bool:
     var pair: Dictionary = event.human_pair()
-    var round_number: int = event.rounds.size()
+    var round_number: int = event.rounds.size() + 1
     var saved: bool = event.finish_round(result)
-    if saved and not pair.is_empty() and persistence_enabled and DisplayServer.get_name() != "headless":
+    if saved and not pair.is_empty():
         var white: bool = pair.white == event.human_id
-        var score := 0.5 if result == "½–½" else (1.0 if (result == "1–0") == white else 0.0)
-        var data := PlayerRating.load_data()
-        var id := "%d-%d-%d" % [data.serial, event.seed_value, round_number]
-        if PlayerRating.add(data.games, id, data.serial, int(event.players[pair.black if white else pair.white].strength), score):
-            PlayerRating.save_data(data)
+        var color := "w" if white else "b"
+        var opponent: Dictionary = event.players[pair.black if white else pair.white]
+        var career = profile()
+        # round_number - 1 keeps the IDs used by ratings recorded before the profile.
+        career.record_game({"id": career.game_id(event.seed_value, round_number - 1),
+            "name": str(opponent.name), "opponent": int(opponent.strength), "color": color,
+            "score": 0.5 if result == "½–½" else (1.0 if (result == "1–0") == white else 0.0),
+            "round": round_number, "moves": FifuProfile.move_records(history, color)})
+        if event.rounds.size() >= event.total_rounds: _record_standings(career)
+        var error: Error = career.save()
+        if error != OK: push_error("Could not save the FIFU profile: " + error_string(error))
     if saved:
         selected_round = event.rounds.size() - 1
         _refresh()
     return saved
+
+func _record_standings(career) -> void:
+    var ordered: Array = event.standings()
+    var podium := []
+    var placement := 0
+    for i in range(ordered.size()):
+        var p: Dictionary = ordered[i]
+        if p.id == event.human_id: placement = i + 1
+        if i < 3: podium.append({"name": str(p.name), "fed": str(p.fed), "score": float(p.score), "you": p.id == event.human_id})
+    career.record_tournament({"seed": event.seed_value, "roster": event.roster_index, "rounds": event.total_rounds,
+        "placement": placement, "score": float(event.players[event.human_id].score), "podium": podium})
 
 func _next() -> void:
     if event.simulate_round():
@@ -228,6 +266,11 @@ func _all() -> void:
 func _round_changed(index: int) -> void:
     selected_round = index
     _show_results()
+
+# The player's own character for their entry, the usual avatar for everyone else.
+func _avatar(p: Dictionary) -> Texture2D:
+    if int(p.id) == event.human_id: return CharacterArt.texture(profile().look, 28)
+    return Country.avatar(str(p.name))
 
 func _refresh() -> void:
     if persistence_enabled and DisplayServer.get_name() != "headless":
@@ -269,15 +312,15 @@ func _refresh() -> void:
         for col in range(values.size()):
             row.set_text(col, values[col])
         var country: String = Country.of_player(str(p.name), str(p.fed))
-        row.set_icon(1, Country.avatar(str(p.name)))
+        row.set_icon(1, _avatar(p))
         row.add_button(1, Country.flag(country, 16), -1, true, Country.NAMES.get(country, "No country"))
         row.set_tooltip_text(1, str(p.fed) + " · Simulated strength " + str(p.strength))
         if finished and rank == 1:
             for col in range(values.size()):
                 row.set_custom_color(col, Color("#b6d98a"))
-    var rated := PlayerRating.load_data()
-    rating_label.text = "Your rating · " + PlayerRating.current(finished) + "\nUnofficial estimate, not a FIDE rating. Elo expected scores against each opponent's listed strength, fitted to all your results, with a 800 ± 250 starting point."
-    var past := PlayerRating.history(rated.games)
+    var career = profile()
+    rating_label.text = "Your rating · " + career.rating_status(finished) + "\nUnofficial estimate, not a FIDE rating. Elo expected scores against each opponent's listed strength, fitted to all your results, with a 800 ± 250 starting point."
+    var past := PlayerRating.history(career.games)
     if past != "": rating_label.text += "\nHistory · " + past
     round_select.clear()
     for i in range(count):
@@ -289,6 +332,44 @@ func _refresh() -> void:
     else:
         selected_round = -1
     _show_results()
+    replay_button.visible = finished
+    _maybe_ceremony.call_deferred()
+
+func _on_visibility_changed() -> void:
+    if is_visible_in_tree(): _maybe_ceremony.call_deferred()
+    else: _close_ceremony()
+
+# Opens by itself once, the first time the final standings are on screen.
+func _maybe_ceremony() -> void:
+    if not is_visible_in_tree() or event.rounds.size() < event.total_rounds: return
+    var key := _ceremony_key()
+    if ceremony_shown == key or profile().celebrated == key: return
+    show_ceremony()
+
+func _ceremony_key() -> String:
+    return "%d-%d-%d" % [profile().serial, event.seed_value, event.roster_index]
+
+func show_ceremony() -> void:
+    if is_instance_valid(podium) or event.rounds.size() < event.total_rounds: return
+    ceremony_shown = _ceremony_key()
+    var career = profile()
+    career.celebrated = ceremony_shown
+    career.save()
+    var winners := []
+    for p in event.standings().slice(0, 3):
+        winners.append({"name": str(p.name), "score": float(p.score), "you": int(p.id) == event.human_id})
+    var audio = get_parent().get("audio") if get_parent() != null else null
+    podium = Podium.new()
+    podium.winners = winners
+    podium.look = career.look
+    if audio != null:
+        podium.reduced_motion = audio.reduced_motion
+        audio.play_effect("finish")
+    add_child(podium)
+
+func _close_ceremony() -> void:
+    if is_instance_valid(podium): podium.close()
+    podium = null
 
 func _show_results() -> void:
     if selected_round < 0 or selected_round >= event.rounds.size():
@@ -310,7 +391,7 @@ func _show_results() -> void:
         board_number += 1
 
 func _add_entrant(p: Dictionary) -> void:
-    results.add_image(Country.avatar(str(p.name)), 22, 22)
+    results.add_image(_avatar(p), 22, 22)
     results.push_meta(int(p.id))
     results.add_text(" " + str(p.name) + " ")
     results.pop()
@@ -318,9 +399,16 @@ func _add_entrant(p: Dictionary) -> void:
 
 func _open_card(id: Variant) -> void:
     var Card = load("res://scripts/player_card.gd")
-    var card = Card.new()
+    _show_card(own_card_info() if int(id) == event.human_id else Card.info_for_player(event.players[int(id)]))
+
+func own_card_info() -> Dictionary:
+    var name_shown: String = player_name if event.human_id < 0 else str(event.players[event.human_id].name)
+    return load("res://scripts/player_card.gd").info_for_user(profile(), event, name_shown)
+
+func _show_card(info: Dictionary) -> void:
+    var card = load("res://scripts/player_card.gd").new()
     add_child(card)
-    card.open(Card.info_for_player(event.players[int(id)]))
+    card.open(info)
 
 func _rules() -> void:
     var dialog := AcceptDialog.new()

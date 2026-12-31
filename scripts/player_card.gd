@@ -2,6 +2,7 @@ extends Control
 # In-game player card overlay. The six stats are estimates derived from Elo and style.
 
 const Coach = preload("res://scripts/coach.gd")
+const CharacterArt = preload("res://scripts/character_art.gd")
 const Catalog = preload("res://scripts/experience_catalog.gd")
 const Country = preload("res://scripts/country.gd")
 const Portrait = preload("res://scripts/coach_portrait.gd")
@@ -37,6 +38,44 @@ static func info_for(coached: bool, index: int) -> Dictionary:
 static func info_for_player(p: Dictionary) -> Dictionary:
     return {"name": str(p.name), "elo": int(p.strength), "style": "FIFU competitor", "tier": "Tournament",
         "accent": "#c9a24a", "coach": -1, "country": Country.of_player(str(p.name), str(p.fed))}
+
+static func ordinal(n: int) -> String:
+    var suffix := "th"
+    if n % 100 not in [11, 12, 13]:
+        suffix = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return str(n) + suffix
+
+# The user's own card. Everything on it comes from the saved career and the
+# current tournament; "—" means there is nothing recorded yet.
+static func info_for_user(career, event, name: String) -> Dictionary:
+    var finished: bool = event.rounds.size() >= event.total_rounds
+    var standing := "Not entered in this tournament"
+    if event.human_id >= 0:
+        var ordered: Array = event.standings()
+        for i in range(ordered.size()):
+            if ordered[i].id == event.human_id:
+                if finished: standing = "Finished %s of %d" % [ordinal(i + 1), ordered.size()]
+                elif event.rounds.is_empty(): standing = "Entered · no rounds played"
+                else: standing = "%s of %d after round %d" % [ordinal(i + 1), ordered.size(), event.rounds.size()]
+    var record: Dictionary = career.record()
+    var moves: Dictionary = career.move_summary()
+    var best: int = career.best_placement()
+    var rows := [
+        ["Games", str(record.played)],
+        ["W · D · L", "%d · %d · %d" % [record.wins, record.draws, record.losses]],
+        ["Win rate", "%d%%" % roundi(100.0 * record.wins / record.played) if record.played > 0 else "—"],
+        ["Tournaments", str(career.tournaments.size())],
+        ["Best finish", ordinal(best) if best > 0 else "—"],
+        ["Sound moves", "%d%%" % roundi(100.0 * moves.sound / moves.moves) if moves.moves > 0 else "—"],
+        ["Brilliant", str(moves.totals["Brilliant"]) if moves.moves > 0 else "—"],
+        ["Blunders / game", "%.1f" % (float(moves.totals["Blunder"]) / moves.games) if moves.games > 0 else "—"]]
+    var note := "Win rate is wins out of all finished FIFU games."
+    if moves.games < record.played:
+        note += "\nMove figures cover %d of %d games; older ones have no move data." % [moves.games, record.played]
+    return {"name": name, "elo": career.elo(), "rating": "FIFU %d" % career.rating(), "style": career.title(),
+        "tier": "Tournament", "accent": "#c9a24a", "coach": -1, "country": Country.of_player(name, "YOU"),
+        "look": career.look, "elo_line": "Elo %d · %s" % [career.elo(), career.rating_kind(finished)],
+        "standing": standing, "rows": rows, "note": note}
 
 static func stats(elo: int, seed_text: String) -> Array:
     var base := clampi(int(20 + elo / 37.0), 1, 96)
@@ -94,13 +133,17 @@ func open(info: Dictionary) -> void:
     button.add_theme_color_override("font_hover_color", Color("#ff8a7a"))
     button.pressed.connect(close)
     head.add_child(button)
+    if info.has("elo_line"): _text(box, info.elo_line, 14)
     if info.coach >= 0:
         var face := Portrait.new(info.coach, 140)
         face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
         box.add_child(face)
     else:
         var picture: Control
-        if info.tier == "Tournament":
+        if info.has("look"):
+            picture = TextureRect.new()
+            picture.texture = CharacterArt.texture(info.look, 140)
+        elif info.tier == "Tournament":
             picture = TextureRect.new()
             picture.texture = Country.avatar(info.name, 140)
         else:
@@ -110,8 +153,27 @@ func open(info: Dictionary) -> void:
         box.add_child(picture)
     _text(box, info.name, 22)
     _text(box, info.tier + " · " + info.style, 13)
-    if not info.has("rating"): box.add_child(stat_grid(stats(info.elo, info.name), NAMES, 14))
-    if not info.has("rating"): _text(box, "Stats are estimated from Elo, not measured.", 11)
+    if info.has("rows"):
+        _text(box, info.standing, 14)
+        var grid := GridContainer.new()
+        grid.name = "CareerStats"
+        grid.columns = 2
+        grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+        grid.add_theme_constant_override("h_separation", 28)
+        box.add_child(grid)
+        for row in info.rows:
+            for i in range(2):
+                var label := Label.new()
+                label.text = row[i]
+                label.add_theme_font_size_override("font_size", 14)
+                if i == 1:
+                    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+                    label.custom_minimum_size.x = 80
+                grid.add_child(label)
+        _text(box, info.note, 11)
+    else:
+        box.add_child(stat_grid(stats(info.elo, info.name), NAMES, 14))
+        _text(box, "Stats are estimated from Elo, not measured.", 11)
     button.grab_focus()
     modulate.a = 0.0
     create_tween().tween_property(self, "modulate:a", 1.0, 0.18)
