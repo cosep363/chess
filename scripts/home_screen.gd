@@ -27,6 +27,9 @@ const CharacterArt = preload("res://scripts/character_art.gd")
 var career_path := CustomizeScreen.FifuProfile.default_path()
 var customize_button: Button
 var customize_screen: Control
+const StatsScreen = preload("res://scripts/stats_screen.gd")
+var stats_button: Button
+var stats_screen: Control
 var setup: VBoxContainer
 var name_edit: LineEdit
 var opponent_edit: LineEdit
@@ -335,6 +338,15 @@ func _victorian(settings: Button, lessons: Button) -> void:
     var greet := func(value: String): welcome.text = "Welcome back, %s." % value
     greet.call(name_edit.text)
     name_edit.text_changed.connect(greet)
+    stats_button = Button.new()
+    stats_button.text = "Stats"
+    stats_button.custom_minimum_size = Vector2(96, 44)
+    _gild(stats_button)
+    stats_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+    stats_button.pressed.connect(_open_stats)
+    add_child(stats_button)
+    stats_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+    stats_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
     var fit := func(): hero.visible = size.x >= 760
     resized.connect(fit)
     fit.call_deferred()
@@ -456,7 +468,14 @@ func _open_customize() -> void:
     customize_screen.saved.connect(_show_character)
     add_child(customize_screen)
 
+func _open_stats() -> void:
+    if is_instance_valid(stats_screen): return
+    stats_screen = StatsScreen.new()
+    stats_screen.profile_path = career_path
+    add_child(stats_screen)
+
 func reset_start() -> void:
+    if is_instance_valid(stats_screen): stats_screen.close()
     if is_instance_valid(customize_screen): customize_screen.close()
     if customize_button != null: _show_character()
     if setup_overlay != null: setup_overlay.hide()

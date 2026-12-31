@@ -8,6 +8,9 @@ const MoveRating = preload("res://scripts/move_rating.gd")
 const PATH := "user://fifu_profile.cfg"
 const LEGACY_PATH := "user://fifu_rating.cfg"
 const PIECE_VALUES := {"n": 3, "b": 3, "r": 5, "q": 9}
+const PHASES := ["Opening", "Middlegame", "Endgame"]
+const OPENING_MOVES := 10
+const ENDGAME_MATERIAL := 26 # both sides, pawns and kings not counted; the start is 62
 
 var path := PATH
 var serial := 0             # current tournament number; "New tournament" advances it
@@ -67,6 +70,18 @@ static func move_records(history: Array, color: String) -> Array:
         records.append({"ply": i, "full": int(item.before.full), "mine": mine, "san": str(item.san),
             "grade": str(item.grade), "eval": score if mine else -score, "material": material})
     return records
+
+# The phase of every recorded move. A game never goes back to an earlier phase.
+static func phases(moves: Array) -> Array:
+    var result := []
+    var phase := 0
+    for move in moves:
+        var now := 1
+        if int(move.get("material", 62)) <= ENDGAME_MATERIAL: now = 2
+        elif int(move.get("full", 1)) <= OPENING_MOVES or move.get("grade") == "Book": now = 0
+        phase = maxi(phase, now)
+        result.append(phase)
+    return result
 
 func game_id(seed_value: int, round_number: int) -> String:
     return "%d-%d-%d" % [serial, seed_value, round_number]
