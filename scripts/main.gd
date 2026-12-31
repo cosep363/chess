@@ -66,6 +66,7 @@ const CoachPortrait = preload("res://scripts/coach_portrait.gd")
 var top_portrait: Control
 const Country = preload("res://scripts/country.gd")
 const PlayerCard = preload("res://scripts/player_card.gd")
+const RatingPulse = preload("res://scripts/rating_pulse.gd")
 var player_card: Control
 var bubble_portrait: Control
 var speaking_label: Label
@@ -1792,6 +1793,7 @@ func _add_rating_badge(item: Dictionary, ply: int) -> void:
     var cell: Control = board_grid.get_child(display.x * 8 + display.y)
     var button := Button.new()
     badge_button = button
+    button.set_meta("ply", ply)
     button.text = Rating.ICONS[grade]
     button.focus_mode = Control.FOCUS_ALL
     button.tooltip_text = Rating.description(grade, item.analysis)
@@ -1835,6 +1837,17 @@ func _add_rating_badge(item: Dictionary, ply: int) -> void:
         pop.tween_property(button,"modulate:a",1.0,0.16)
         pop.tween_property(button,"scale",Vector2.ONE,0.16)
     last_badge_key = key
+
+# Called once, when a move has just landed on the board.
+func _pulse_badge() -> void:
+    var ply := history.size() - 1
+    if audio.reduced_motion or ply < 0 or not is_instance_valid(badge_button): return
+    if int(badge_button.get_meta("ply", -1)) != ply: return
+    var pulse := RatingPulse.new()
+    pulse.game = self
+    pulse.ply = ply
+    pulse.color = Color(Rating.COLORS[history[ply].grade])
+    add_child(pulse)
 
 func _show_badge_detail(item: Dictionary) -> void:
     var popup := PopupPanel.new()
@@ -2444,6 +2457,7 @@ func _after_committed_move(entry: Dictionary, ranked: Array, state: Dictionary, 
     if not game_over:
         _comment_on_position(position_version, entry, ranked, state, mover, before_board)
     _refresh_feedback()
+    _pulse_badge()
     if not game_over and _try_premove(): return
     if game_mode == "tournament" and game_over:
         _save_tournament_result()
