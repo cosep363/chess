@@ -111,6 +111,10 @@ func _build() -> void:
     reset.text = "New tournament"
     reset.pressed.connect(_reset)
     toolbar.add_child(reset)
+    var my_card := Button.new()
+    my_card.text = "My player card"
+    my_card.pressed.connect(func(): _show_card(own_card_info()))
+    toolbar.add_child(my_card)
     var rules := Button.new()
     rules.text = "Rules"
     rules.pressed.connect(_rules)
@@ -346,10 +350,15 @@ func _add_entrant(p: Dictionary) -> void:
 
 func _open_card(id: Variant) -> void:
     var Card = load("res://scripts/player_card.gd")
-    var card = Card.new()
+    _show_card(own_card_info() if int(id) == event.human_id else Card.info_for_player(event.players[int(id)]))
+
+func own_card_info() -> Dictionary:
+    var name_shown: String = player_name if event.human_id < 0 else str(event.players[event.human_id].name)
+    return load("res://scripts/player_card.gd").info_for_user(profile(), event, name_shown)
+
+func _show_card(info: Dictionary) -> void:
+    var card = load("res://scripts/player_card.gd").new()
     add_child(card)
-    var info: Dictionary = Card.info_for_player(event.players[int(id)])
-    if int(id) == event.human_id: info.look = profile().look
     card.open(info)
 
 func _rules() -> void:

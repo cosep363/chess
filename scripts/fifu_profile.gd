@@ -108,6 +108,37 @@ func record() -> Dictionary:
         totals[key] += 1
     return totals
 
+# "Starting" before any game, "Provisional" during a tournament, "Estimated" after it.
+func rating_kind(tournament_finished: bool) -> String:
+    if games.is_empty(): return "Starting"
+    return "Estimated" if tournament_finished or games[-1].tournament < serial else "Provisional"
+
+# 0 until a tournament has been finished.
+func best_placement() -> int:
+    var best := 0
+    for done in tournaments:
+        if best == 0 or done.placement < best: best = done.placement
+    return best
+
+func title() -> String:
+    var wins := 0
+    for done in tournaments:
+        if done.placement == 1: wins += 1
+    if wins > 0: return "FIFU Champion" + (" ×%d" % wins if wins > 1 else "")
+    var best := best_placement()
+    return "FIFU Podium Finisher" if best in [2, 3] else "No title yet"
+
+# Games imported from the old rating file have no moves, so they are left out here.
+func move_summary() -> Dictionary:
+    var totals := grade_totals()
+    var moves := 0
+    for count in totals.values(): moves += count
+    var analysed := 0
+    for game in games:
+        if not game.get("moves", []).is_empty(): analysed += 1
+    return {"moves": moves, "games": analysed, "totals": totals,
+        "sound": moves - totals["Inaccuracy"] - totals["Mistake"] - totals["Blunder"]}
+
 # Counts the player's own moves only.
 func grade_totals() -> Dictionary:
     var totals := {}

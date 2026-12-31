@@ -1974,19 +1974,15 @@ func _show_player_card(own: bool = false) -> void:
     if own and game_mode != "tournament": return
     _cancel_drag()
     var info := {}
-    if game_mode == "tournament":
+    if own:
+        info = tournament_view.own_card_info()
+    elif game_mode == "tournament":
         for p in tournament_view.event.players:
-            if (p.id == tournament_view.event.human_id) if own else (str(p.name) == tournament_opponent):
-                info = PlayerCard.info_for_player(p)
+            if str(p.name) == tournament_opponent: info = PlayerCard.info_for_player(p)
     else:
         var coached := play_style == "coach"
         info = PlayerCard.info_for(coached, teacher_index if coached else bot_index)
     if info.is_empty(): return
-    if own:
-        var event = tournament_view.event
-        var career = tournament_view.profile()
-        info.rating = career.rating_status(event.rounds.size() >= event.total_rounds)
-        info.look = career.look
     player_card = PlayerCard.new()
     add_child(player_card)
     player_card.open(info)
