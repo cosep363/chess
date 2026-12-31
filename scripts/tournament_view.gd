@@ -24,6 +24,10 @@ var saved_hash := 0
 const PlayerRating = preload("res://scripts/player_rating.gd")
 const FifuProfile = preload("res://scripts/fifu_profile.gd")
 var profile_path := FifuProfile.default_path()
+const Podium = preload("res://scripts/podium.gd")
+var podium: Control
+var ceremony_shown := "" # the finished tournament already celebrated this session
+var replay_button: Button
 const CharacterArt = preload("res://scripts/character_art.gd")
 var rating_label: Label
 const Country = preload("res://scripts/country.gd")
@@ -35,6 +39,7 @@ func _ready() -> void:
             var data = file.get_var(false)
             if data is Dictionary: event.import_state(data)
     _build()
+    visibility_changed.connect(_on_visibility_changed)
     for i in range(length_select.item_count):
         if length_select.get_item_id(i) == event.total_rounds: length_select.select(i)
     roster_select.select(event.roster_index)
@@ -115,6 +120,10 @@ func _build() -> void:
     my_card.text = "My player card"
     my_card.pressed.connect(func(): _show_card(own_card_info()))
     toolbar.add_child(my_card)
+    replay_button = Button.new()
+    replay_button.text = "Award ceremony"
+    replay_button.pressed.connect(show_ceremony)
+    toolbar.add_child(replay_button)
     var rules := Button.new()
     rules.text = "Rules"
     rules.pressed.connect(_rules)
@@ -188,6 +197,8 @@ func _reset() -> void:
     var career = profile()
     career.serial += 1
     career.save()
+    _close_ceremony()
+    ceremony_shown = ""
     event.reset(length_select.get_selected_id(), randi(), roster_select.selected)
     selected_round = -1
     _refresh()
@@ -321,6 +332,44 @@ func _refresh() -> void:
     else:
         selected_round = -1
     _show_results()
+    replay_button.visible = finished
+    _maybe_ceremony.call_deferred()
+
+func _on_visibility_changed() -> void:
+    if is_visible_in_tree(): _maybe_ceremony.call_deferred()
+    else: _close_ceremony()
+
+# Opens by itself once, the first time the final standings are on screen.
+func _maybe_ceremony() -> void:
+    if not is_visible_in_tree() or event.rounds.size() < event.total_rounds: return
+    var key := _ceremony_key()
+    if ceremony_shown == key or profile().celebrated == key: return
+    show_ceremony()
+
+func _ceremony_key() -> String:
+    return "%d-%d-%d" % [profile().serial, event.seed_value, event.roster_index]
+
+func show_ceremony() -> void:
+    if is_instance_valid(podium) or event.rounds.size() < event.total_rounds: return
+    ceremony_shown = _ceremony_key()
+    var career = profile()
+    career.celebrated = ceremony_shown
+    career.save()
+    var winners := []
+    for p in event.standings().slice(0, 3):
+        winners.append({"name": str(p.name), "score": float(p.score), "you": int(p.id) == event.human_id})
+    var audio = get_parent().get("audio") if get_parent() != null else null
+    podium = Podium.new()
+    podium.winners = winners
+    podium.look = career.look
+    if audio != null:
+        podium.reduced_motion = audio.reduced_motion
+        audio.play_effect("finish")
+    add_child(podium)
+
+func _close_ceremony() -> void:
+    if is_instance_valid(podium): podium.close()
+    podium = null
 
 func _show_results() -> void:
     if selected_round < 0 or selected_round >= event.rounds.size():

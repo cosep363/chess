@@ -17,6 +17,7 @@ var serial := 0             # current tournament number; "New tournament" advanc
 var games: Array = []       # one per finished game, oldest first
 var tournaments: Array = [] # one per finished tournament the player took part in
 var look: Dictionary = {}   # character customization selections
+var celebrated := ""        # last finished tournament whose award ceremony was shown
 
 # Headless runs leave the player's career alone unless a test sets a path.
 static func default_path() -> String:
@@ -34,6 +35,7 @@ static func open(file_path: String = PATH, legacy_path: String = LEGACY_PATH):
             profile.games = cfg.get_value("fifu", "games", [])
             profile.tournaments = cfg.get_value("fifu", "tournaments", [])
             profile.look = cfg.get_value("fifu", "look", {})
+            profile.celebrated = str(cfg.get_value("fifu", "celebrated", ""))
         else:
             # Keep an unreadable file for recovery instead of saving over it.
             DirAccess.rename_absolute(file_path, file_path + ".bad")
@@ -51,6 +53,7 @@ func save() -> Error:
     cfg.set_value("fifu", "games", games)
     cfg.set_value("fifu", "tournaments", tournaments)
     cfg.set_value("fifu", "look", look)
+    cfg.set_value("fifu", "celebrated", celebrated)
     var temporary := path + ".tmp"
     var error := cfg.save(temporary)
     if error != OK: return error
