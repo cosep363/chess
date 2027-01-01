@@ -1,5 +1,5 @@
 extends Node
-signal move_ready(version: int, uci: String)
+signal move_ready(version: int, uci: String, lines: Array)
 
 const Catalog = preload("res://scripts/experience_catalog.gd")
 var worker := Thread.new()
@@ -51,17 +51,17 @@ func _start() -> void:
     var job := pending
     pending = {}
     running_version = job.version
-    var err := worker.start(search.bind(job.snapshot,job.elo))
+    var err := worker.start(analyse.bind(job.snapshot,job.elo))
     if err != OK:
         running_version = -1
-        move_ready.emit(job.version,"")
+        move_ready.emit(job.version,"",[])
 
 func _process(_delta: float) -> void:
     if worker.is_started() and not worker.is_alive():
         var version := running_version
-        var result: String = worker.wait_to_finish()
+        var result: Dictionary = worker.wait_to_finish()
         running_version = -1
-        move_ready.emit(version,result)
+        move_ready.emit(version,result.best,result.lines)
         if not worker.is_started(): _start()
 
 func _exit_tree() -> void:
@@ -99,30 +99,55 @@ static func choose_variation(lines: Dictionary, elo: int, rng: RandomNumberGener
         if pick <= 0: return str(ordered[i].move)
     return str(ordered[0].move)
 
+# Replaying the game lets the engine see repetitions that a bare FEN hides.
+static func history_command(snapshot: Dictionary) -> String:
+    var moves: Array = snapshot.get("moves", [])
+    return "position startpos" + ("" if moves.is_empty() else " moves " + " ".join(PackedStringArray(moves)))
+
+# Use the history only if the engine agrees it reaches the board we have.
+static func _set_position(io: FileAccess, snapshot: Dictionary) -> String:
+    var plain := fen(snapshot)
+    var command := history_command(snapshot)
+    _send(io, command)
+    _send(io, "d")
+    var reached := ""
+    while true:
+        var line := io.get_line()
+        if line.begins_with("Fen: "): reached = line.substr(5)
+        if line.begins_with("Checkers:") or io.get_error() != OK: break
+    if reached.split(" ").slice(0,3) != plain.split(" ").slice(0,3):
+        command = "position fen " + plain
+        _send(io, command)
+    return command
+
 static func search(snapshot: Dictionary, elo: int) -> String:
+    return analyse(snapshot, elo).best
+
+# Returns the move chosen for this strength plus the candidates the search scored.
+static func analyse(snapshot: Dictionary, elo: int) -> Dictionary:
+    var failed := {"best":"", "lines":[], "position":""}
     var path := executable()
-    if path.is_empty(): return ""
+    if path.is_empty(): return failed
     var process := OS.execute_with_pipe(path,PackedStringArray(),true)
-    if process.is_empty(): return ""
+    if process.is_empty(): return failed
     var io: FileAccess = process.stdio
     _send(io,"uci")
     if not _until(io,"uciok"):
         io.close()
-        return ""
+        return failed
     var config := Catalog.engine_config(elo)
     _send(io,"setoption name Threads value 1")
     _send(io,"setoption name Hash value 32")
     _send(io,"setoption name Skill Level value 20")
     _send(io,"setoption name UCI_LimitStrength value " + ("true" if config.limited else "false"))
     if config.limited: _send(io,"setoption name UCI_Elo value " + str(config.elo))
-    _send(io,"setoption name MultiPV value " + ("1" if config.limited else "8"))
+    _send(io,"setoption name MultiPV value " + ("6" if config.limited else "8"))
     _send(io,"isready")
     if not _until(io,"readyok"):
         _send(io,"quit")
         io.close()
-        return ""
-    var position := fen(snapshot)
-    _send(io,"position fen " + position)
+        return failed
+    var position := _set_position(io, snapshot)
     _send(io,"go movetime " + str(config.milliseconds))
     var lines := {}
     var best := ""
@@ -132,7 +157,7 @@ static func search(snapshot: Dictionary, elo: int) -> String:
         if line.begins_with("bestmove "):
             best = line.split(" ")[1]
             break
-        if not config.limited and line.begins_with("info ") and line.contains(" pv ") and line.contains(" score "):
+        if line.begins_with("info ") and line.contains(" pv ") and line.contains(" score "):
             var words := line.split(" ",false)
             var pv := words.find("pv")
             var score_at := words.find("score")
@@ -144,8 +169,9 @@ static func search(snapshot: Dictionary, elo: int) -> String:
             lines[index] = {"score":score,"move":words[pv+1]}
     _send(io,"quit")
     io.close()
+    if best in ["(none)","0000"]: best = ""
     if not config.limited and not lines.is_empty():
         var rng := RandomNumberGenerator.new()
         rng.seed = hash(position) ^ Time.get_ticks_usec()
-        return choose_variation(lines,elo,rng)
-    return "" if best in ["(none)","0000"] else best
+        best = choose_variation(lines,elo,rng)
+    return {"best":best, "lines":lines.values(), "position":position}

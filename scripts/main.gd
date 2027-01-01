@@ -255,6 +255,11 @@ func _analysis_snapshot() -> Dictionary:
     return {"board":board.duplicate(true), "turn":turn, "ep":en_passant,
         "rights":castling.duplicate(), "half":halfmove_clock, "full":fullmove_number}
 
+func _engine_snapshot() -> Dictionary:
+    var snapshot := _analysis_snapshot()
+    snapshot["moves"] = history.map(func(item): return Stockfish.move_uci(item.move))
+    return snapshot
+
 func _request_analysis() -> void:
     if DisplayServer.get_name() == "headless" or analysis == null or board.is_empty(): return
     if analysis_version == position_version: return
@@ -2743,7 +2748,7 @@ func _computer_move() -> void:
         engine_fallback = true
     if DisplayServer.get_name() != "headless" and engine_failed_version != position_version and Stockfish.executable() != "":
         var elo := _opponent_elo()
-        stockfish.request(_analysis_snapshot(),elo,position_version)
+        stockfish.request(_engine_snapshot(),elo,position_version)
         return
     if game_mode == "tournament":
         var level := 8
@@ -2928,21 +2933,20 @@ func _opponent_elo() -> int:
 func _rated_opponent_name() -> String:
     return _bot_name() + " · " + str(_opponent_elo()) + (" · Bot" if play_style == "bot" else " · Coach") + (" · Local fallback" if engine_fallback or Stockfish.executable().is_empty() else "")
 
-func _on_stockfish_move(version: int, uci: String) -> void:
+func _on_stockfish_move(version: int, uci: String, lines: Array = []) -> void:
     if version != position_version or not game_ui.visible or game_over or not _computer_controls_turn(): return
-    for candidate in cached_ranked:
-        if Stockfish.move_uci(candidate.move) == uci:
-            # Opening preferences are legal, fixed replies to common first moves.
-            var selected_move: Dictionary = candidate.move
-            if game_mode == "ai" and play_style == "coach" and history.size() == 1:
-                var first := Stockfish.move_uci(history[0].move)
-                var preferred: String = Catalog.OPENINGS[teacher_index].get(first,"")
-                for alternative in cached_ranked:
-                    if Stockfish.move_uci(alternative.move) == preferred:
-                        selected_move = alternative.move
-                        break
-            _commit_move(_styled(selected_move))
-            return
+    # Opening preferences are legal, fixed replies to common first moves.
+    if game_mode == "ai" and play_style == "coach" and history.size() == 1 and uci != "":
+        var first := Stockfish.move_uci(history[0].move)
+        var preferred: String = Catalog.OPENINGS[teacher_index].get(first,"")
+        for alternative in cached_ranked:
+            if Stockfish.move_uci(alternative.move) == preferred:
+                _commit_move(alternative.move)
+                return
+    var chosen: Dictionary = preload("res://scripts/play_style.gd").from_engine(_opponent_name(), _opponent_elo(), cached_ranked, lines, uci)
+    if not chosen.is_empty():
+        _commit_move(chosen)
+        return
     engine_failed_version = version
     engine_fallback = true
     feedback_title.text = "Engine fallback"
