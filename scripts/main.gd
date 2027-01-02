@@ -2720,7 +2720,7 @@ func _book_move() -> Dictionary:
     var played := []
     for item in history:
         played.append(Stockfish.move_uci(item.move))
-    var choices: Array = preload("res://scripts/opening_book.gd").options(who, played, 4 if elo < 1000 else (6 if elo < 1600 else 12))
+    var choices: Array = preload("res://scripts/opening_book.gd").options(who, played, 4 if elo < 1000 else (8 if elo < 1600 else 16))
     if choices.is_empty(): return {}
     var wanted: String = choices[bot_rng.randi_range(0, choices.size() - 1)]
     for candidate in cached_ranked:

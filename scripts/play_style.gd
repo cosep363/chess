@@ -1,25 +1,31 @@
 extends RefCounted
 const Stockfish = preload("res://scripts/stockfish_service.gd")
-# Middlegame tendencies, used only to choose between moves the local check rates as close.
+# Middlegame tendencies, used only to choose between moves the search rates as close.
+# Interpretations of the research in research/PROFILES.md, not measurements.
+# attack, sacrifice, trade, structure, defence, endgame, risk; 1 (low) to 5 (high), 3 neutral.
+# Names not listed (the generic bots) are strength levels only.
+const PROFILES := {
+ "Bobby Fischer":[4,2,3,4,4,5,3], "Mikhail Tal":[5,5,1,2,3,3,5], "José Raúl Capablanca":[2,1,5,5,4,5,1],
+ "Magnus Carlsen":[3,2,4,4,5,5,2], "Hikaru Nakamura":[4,3,3,3,5,4,3], "GothamChess":[3,3,3,3,3,2,3], "WittyAlien":[5,5,1,1,2,2,5],
+ "Fabiano Caruana":[3,2,3,4,4,4,3], "Arjun Erigaisi":[4,4,1,2,3,3,5], "R. Praggnanandhaa":[3,3,3,3,4,3,4],
+ "Gukesh Dommaraju":[3,3,2,3,4,3,4], "Ding Liren":[2,2,3,4,5,4,2], "Alireza Firouzja":[5,4,2,2,3,4,5],
+ "Viswanathan Anand":[4,3,3,3,4,3,3], "Anish Giri":[2,1,4,5,5,4,1], "Wesley So":[2,1,4,5,5,5,1],
+ "Nodirbek Abdusattorov":[3,3,3,3,4,4,3], "Vincent Keymer":[2,2,4,5,3,4,2], "Judit Polgár":[5,5,1,2,2,3,5],
+ "Ian Nepomniachtchi":[4,3,3,3,3,3,4], "Hou Yifan":[3,3,3,3,3,4,3],
+ "Alexandra Botez":[4,4,3,2,3,3,4], "Andrea Botez":[4,3,3,2,2,2,3], "Anna Cramling":[3,2,3,3,3,2,3],
+ "Eric Rosen":[4,4,3,2,4,3,3], "Aman Hambleton":[3,2,3,3,3,3,3], "Benjamin Bok":[3,3,3,3,3,3,3],
+ "Robert Hess":[3,2,3,3,3,3,2], "David Howell":[2,2,4,4,4,4,2], "Alexei Shirov":[5,5,2,2,2,4,5], "Hrant Melkumyan":[2,2,4,4,4,4,2],
+ "Rookfire":[5,4,2,2,2,2,4], "Quiet Knight":[2,1,3,5,4,3,2], "Endgame Sage":[2,1,5,4,3,5,2],
+ "Coach Clover":[2,1,3,2,2,2,2], "Opening Atlas":[3,2,3,3,3,2,3], "Vector":[3,3,3,3,4,3,3]}
 
-# attack (checks), trade (captures), activity (development/centre), endgame (king), risk (offers); -3..3
-const TRAITS := {
- "Bobby Fischer":[1,0,3,2,0], "Mikhail Tal":[3,-1,2,0,3], "José Raúl Capablanca":[-1,2,2,3,-2],
- "Magnus Carlsen":[0,1,2,3,0], "Hikaru Nakamura":[2,0,3,1,1], "GothamChess":[2,0,2,0,1], "WittyAlien":[3,0,1,-1,3],
- "Fabiano Caruana":[1,0,3,1,0], "Arjun Erigaisi":[3,0,2,1,2], "R. Praggnanandhaa":[1,0,2,2,1], "Gukesh Dommaraju":[2,-1,2,1,1],
- "Ding Liren":[0,0,2,2,-1], "Alireza Firouzja":[3,-1,2,0,3], "Viswanathan Anand":[2,0,3,1,0], "Anish Giri":[-1,2,1,1,-2],
- "Wesley So":[-1,2,2,2,-2], "Nodirbek Abdusattorov":[2,0,2,1,1], "Judit Polgár":[3,-1,3,0,3], "Ian Nepomniachtchi":[2,0,3,0,1],
- "Alexei Shirov":[3,-1,2,0,3]}
-
-static func traits(name: String) -> Array:
-    if TRAITS.has(name): return TRAITS[name]
-    var h := absi(hash(name))
-    var result := []
-    for i in range(5): result.append((h >> (i * 4)) % 7 - 3)
-    return result
+static func key(name: String) -> String:
+    return "GothamChess" if name == "Levy Rozman (GothamChess)" else name
 
 # Stronger opponents get a narrower window, so style costs them less.
 static func pick(name: String, elo: int, ranked: Array, chosen: Dictionary) -> Dictionary:
+    if not PROFILES.has(key(name)): return chosen
+    var w: Array = PROFILES[key(name)].map(func(v): return v - 3)
+    if w.count(0) == w.size(): return chosen
     var base := 0.0
     var found := false
     for c in ranked:
@@ -28,14 +34,16 @@ static func pick(name: String, elo: int, ranked: Array, chosen: Dictionary) -> D
             found = true
     if not found or absf(base) > 900: return chosen
     var window := 12.0 if elo >= 2400 else (25.0 if elo >= 1800 else 40.0)
-    var t := traits(name)
     var best := chosen
     var top := -INF
     for c in ranked:
         if c.score < base - window: continue
-        var bonus: float = t[0] * (8 if c.check else 0) + t[1] * (6 if c.capture > 0 else 0)
-        bonus += t[2] * (4 if c.development or c.central else 0) + t[3] * (5 if c.piece == "k" and not c.exposed else 0)
-        bonus += t[4] * (7 if c.offer else 0) + (3 if c.move == chosen else 0)
+        var bonus: float = w[0] * (6 * int(c.check) + 5 * int(c.get("near_king", false)))
+        bonus += w[1] * 8 * int(c.offer) + w[2] * 7 * int(c.get("trade", false))
+        bonus -= w[3] * 5 * int(c.get("island_change", 0))
+        bonus -= w[4] * 6 * int(c.get("shield", false))
+        bonus += w[5] * 6 * int(c.get("endgame", false) and c.piece == "k" and not c.exposed)
+        bonus += w[6] * 4 * int(c.exposed) + (3 if c.move == chosen else 0)
         if bonus + c.score * 0.25 > top:
             top = bonus + c.score * 0.25
             best = c.move

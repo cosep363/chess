@@ -74,6 +74,20 @@ static func analyze(game, color: String) -> Array:
     var enemy := "b" if color == "w" else "w"
     var result := []
     var initial_islands := pawn_islands(pawn_files(root.board, color))
+    var pieces := 0
+    var own_king := Vector2i.ZERO
+    var enemy_king := Vector2i.ZERO
+    for r in range(8):
+        for c in range(8):
+            var square: String = root.board[r][c]
+            if square.to_lower() == "k":
+                if square == ("K" if color == "w" else "k"): own_king = Vector2i(r,c)
+                else: enemy_king = Vector2i(r,c)
+            elif square != "." and square.to_lower() != "p":
+                pieces += 1
+    var endgame := pieces <= 4
+    var home_row := 6 if color == "w" else 1
+    var back_row := 7 if color == "w" else 0
     for m in game._legal_move_records_for_state(root, color):
         var after: Dictionary = game._apply_to_state(root.board, m, color, root.ep, root.rights, root.half, root.full)
         var replies: Array = game._legal_move_records_for_state(after, enemy)
@@ -110,6 +124,10 @@ static func analyze(game, color: String) -> Array:
             "static_change":evaluate(after.board, color) - evaluate(root.board, color),
             "central":m.to.y in [2,3,4,5] and m.to.x in [2,3,4,5],
             "development":piece.to_lower() in ["n","b"] and m.from.x in [0,7],
+            "near_king":not piece.to_lower() in ["p","k"] and maxi(absi(m.to.x - enemy_king.x), absi(m.to.y - enemy_king.y)) <= 2,
+            "trade":captured != "." and captured.to_lower() != "p" and absi(victim - attacker) <= 20,
+            "shield":not endgame and piece.to_lower() == "p" and m.from.x == home_row and own_king.x == back_row and absi(m.from.y - own_king.y) <= 1,
+            "endgame":endgame,
             "offer":exposed and can_take and attacker >= 320 and attacker > victim and m.promotion == ""})
     result.sort_custom(func(a, b): return a.score > b.score)
     return result
