@@ -2943,7 +2943,17 @@ func _on_stockfish_move(version: int, uci: String, lines: Array = []) -> void:
             if Stockfish.move_uci(alternative.move) == preferred:
                 _commit_move(alternative.move)
                 return
-    var chosen: Dictionary = preload("res://scripts/play_style.gd").from_engine(_opponent_name(), _opponent_elo(), cached_ranked, lines, uci)
+    var recapture := Vector2i(-1,-1)
+    if not history.is_empty() and history[-1].before.board[history[-1].move.to.x][history[-1].move.to.y] != ".":
+        recapture = history[-1].move.to
+    var skill: Dictionary = preload("res://scripts/human_error.gd").choose(_opponent_elo(), cached_ranked, lines, uci, recapture, bot_rng)
+    var chosen: Dictionary = {}
+    if skill.mistake:
+        # A mistake is played as is; style must not quietly repair it.
+        for candidate in cached_ranked:
+            if Stockfish.move_uci(candidate.move) == skill.move: chosen = candidate.move
+    else:
+        chosen = preload("res://scripts/play_style.gd").from_engine(_opponent_name(), _opponent_elo(), cached_ranked, lines, skill.move)
     if not chosen.is_empty():
         _commit_move(chosen)
         return

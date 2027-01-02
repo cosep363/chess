@@ -67,7 +67,7 @@ func run() -> void:
                 if line.move == result.best: listed = true
             print("elo ",elo," best ",result.best," lines ",result.lines.size()," listed ",listed)
         # End to end: worker thread, signal, style choice, move on the board.
-        for setup in [[0, 5], [1, 11]]:
+        for setup in [[0, 0], [0, 5], [1, 11]]:
             game._open_home()
             game.home_screen._select_mode(setup[0])
             game.home_profile.color = 0

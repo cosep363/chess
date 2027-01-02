@@ -79,26 +79,6 @@ static func _until(io: FileAccess, marker: String) -> bool:
         if io.get_error() != OK: return false
     return false
 
-# Select from searched variations, favoring smaller losses at higher beginner levels.
-static func choose_variation(lines: Dictionary, elo: int, rng: RandomNumberGenerator) -> String:
-    if lines.is_empty(): return ""
-    var ordered: Array = lines.values()
-    ordered.sort_custom(func(a,b): return a.score > b.score)
-    var ceiling := 450 if elo < 450 else (300 if elo < 750 else (190 if elo < 1000 else 110))
-    var temperature := 170.0 if elo < 450 else (110.0 if elo < 750 else (65.0 if elo < 1000 else 35.0))
-    var weights: Array[float] = []
-    var total := 0.0
-    for item in ordered:
-        var loss := maxi(0,int(ordered[0].score)-int(item.score))
-        var weight := exp(-float(loss)/temperature) if loss <= ceiling else 0.0
-        weights.append(weight)
-        total += weight
-    var pick := rng.randf()*total
-    for i in range(ordered.size()):
-        pick -= weights[i]
-        if pick <= 0: return str(ordered[i].move)
-    return str(ordered[0].move)
-
 # Replaying the game lets the engine see repetitions that a bare FEN hides.
 static func history_command(snapshot: Dictionary) -> String:
     var moves: Array = snapshot.get("moves", [])
@@ -141,7 +121,7 @@ static func analyse(snapshot: Dictionary, elo: int) -> Dictionary:
     _send(io,"setoption name Skill Level value 20")
     _send(io,"setoption name UCI_LimitStrength value " + ("true" if config.limited else "false"))
     if config.limited: _send(io,"setoption name UCI_Elo value " + str(config.elo))
-    _send(io,"setoption name MultiPV value " + ("6" if config.limited else "8"))
+    _send(io,"setoption name MultiPV value " + ("6" if config.limited else "20"))
     _send(io,"isready")
     if not _until(io,"readyok"):
         _send(io,"quit")
@@ -170,8 +150,6 @@ static func analyse(snapshot: Dictionary, elo: int) -> Dictionary:
     _send(io,"quit")
     io.close()
     if best in ["(none)","0000"]: best = ""
-    if not config.limited and not lines.is_empty():
-        var rng := RandomNumberGenerator.new()
-        rng.seed = hash(position) ^ Time.get_ticks_usec()
-        best = choose_variation(lines,elo,rng)
+    # Below the limiter's range, report the true best; HumanError decides what gets overlooked.
+    if not config.limited and lines.has(1): best = lines[1].move
     return {"best":best, "lines":lines.values(), "position":position}
