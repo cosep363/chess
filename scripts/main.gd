@@ -2711,8 +2711,12 @@ func _opponent_name() -> String:
     if game_mode == "tournament": return tournament_opponent
     return Coach.TEACHERS[teacher_index].name if play_style == "coach" else Catalog.BOTS[bot_index].name
 
+func _adaptation() -> Array:
+    var Adapt := preload("res://scripts/adaptation.gd")
+    return Adapt.adjust(_opponent_name(), Adapt.habits(history, _player_color()), _opponent_elo())
+
 func _styled(move: Dictionary) -> Dictionary:
-    return preload("res://scripts/play_style.gd").pick(_opponent_name(), _opponent_elo(), cached_ranked, move)
+    return preload("res://scripts/play_style.gd").pick(_opponent_name(), _opponent_elo(), cached_ranked, move, _adaptation())
 
 func _book_move() -> Dictionary:
     var who := _opponent_name()
@@ -2953,7 +2957,7 @@ func _on_stockfish_move(version: int, uci: String, lines: Array = []) -> void:
         for candidate in cached_ranked:
             if Stockfish.move_uci(candidate.move) == skill.move: chosen = candidate.move
     else:
-        chosen = preload("res://scripts/play_style.gd").from_engine(_opponent_name(), _opponent_elo(), cached_ranked, lines, skill.move)
+        chosen = preload("res://scripts/play_style.gd").from_engine(_opponent_name(), _opponent_elo(), cached_ranked, lines, skill.move, _adaptation())
     if not chosen.is_empty():
         _commit_move(chosen)
         return

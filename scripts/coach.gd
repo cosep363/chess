@@ -87,6 +87,19 @@ static func analyze(game, color: String) -> Array:
                 pieces += 1
     var endgame := pieces <= 4
     var home_row := 6 if color == "w" else 1
+    # Pieces (not pawns or kings) of one side that are attacked and undefended.
+    var hanging := func(board: Array, side: String) -> int:
+        var other := "b" if side == "w" else "w"
+        var count := 0
+        for r in range(8):
+            for c in range(8):
+                var p: String = board[r][c]
+                if p == "." or p.to_lower() in ["p","k"] or (p == p.to_upper()) != (side == "w"): continue
+                var square := Vector2i(r,c)
+                if game._square_attacked(board, square, other) and not game._square_attacked(board, square, side):
+                    count += 1
+        return count
+    var already: int = hanging.call(root.board, enemy)
     var back_row := 7 if color == "w" else 0
     for m in game._legal_move_records_for_state(root, color):
         var after: Dictionary = game._apply_to_state(root.board, m, color, root.ep, root.rights, root.half, root.full)
@@ -128,6 +141,8 @@ static func analyze(game, color: String) -> Array:
             "trade":captured != "." and captured.to_lower() != "p" and absi(victim - attacker) <= 20,
             "shield":not endgame and piece.to_lower() == "p" and m.from.x == home_row and own_king.x == back_row and absi(m.from.y - own_king.y) <= 1,
             "endgame":endgame,
+            "loose":hanging.call(after.board, color),
+            "threat":hanging.call(after.board, enemy) > already,
             "offer":exposed and can_take and attacker >= 320 and attacker > victim and m.promotion == ""})
     result.sort_custom(func(a, b): return a.score > b.score)
     return result

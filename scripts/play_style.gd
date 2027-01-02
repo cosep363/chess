@@ -22,9 +22,10 @@ static func key(name: String) -> String:
     return "GothamChess" if name == "Levy Rozman (GothamChess)" else name
 
 # Stronger opponents get a narrower window, so style costs them less.
-static func pick(name: String, elo: int, ranked: Array, chosen: Dictionary) -> Dictionary:
-    if not PROFILES.has(key(name)): return chosen
-    var w: Array = PROFILES[key(name)].map(func(v): return v - 3)
+static func pick(name: String, elo: int, ranked: Array, chosen: Dictionary, shift: Array = []) -> Dictionary:
+    var w: Array = PROFILES.get(key(name), [3,3,3,3,3,3,3]).map(func(v): return v - 3)
+    w.append(0)
+    for i in range(shift.size()): w[i] += shift[i]
     if w.count(0) == w.size(): return chosen
     var base := 0.0
     var found := false
@@ -43,6 +44,7 @@ static func pick(name: String, elo: int, ranked: Array, chosen: Dictionary) -> D
         bonus -= w[3] * 5 * int(c.get("island_change", 0))
         bonus -= w[4] * 6 * int(c.get("shield", false))
         bonus += w[5] * 6 * int(c.get("endgame", false) and c.piece == "k" and not c.exposed)
+        bonus += w[7] * 6 * int(c.get("threat", false))
         bonus += w[6] * 4 * int(c.exposed) + (3 if c.move == chosen else 0)
         if bonus + c.score * 0.25 > top:
             top = bonus + c.score * 0.25
@@ -52,7 +54,7 @@ static func pick(name: String, elo: int, ranked: Array, chosen: Dictionary) -> D
 # Engine path: judge candidates by the deep search, not the local two-ply score.
 # lines: [{move: uci, score: centipawns}]; local supplies each move's features.
 # Returns the move to play, or {} if the engine's move is not a legal local one.
-static func from_engine(name: String, elo: int, local: Array, lines: Array, best: String) -> Dictionary:
+static func from_engine(name: String, elo: int, local: Array, lines: Array, best: String, shift: Array = []) -> Dictionary:
     var features := {}
     for entry in local: features[Stockfish.move_uci(entry.move)] = entry
     if not features.has(best): return {}
@@ -63,4 +65,4 @@ static func from_engine(name: String, elo: int, local: Array, lines: Array, best
         var entry: Dictionary = features[line.move].duplicate()
         entry.score = line.score
         ranked.append(entry)
-    return pick(name, elo, ranked, chosen)
+    return pick(name, elo, ranked, chosen, shift)
