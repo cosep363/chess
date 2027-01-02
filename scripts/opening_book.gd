@@ -128,17 +128,30 @@ static func _positions(line: String) -> Array:
         _cache[line] = result
     return _cache[line]
 
+# Main lines White falls back on when a defence is outside the personal repertoire.
+const MAIN := {
+ "e2e4":["french","caro","pirc","alekhine","najdorf","sveshnikov","taimanov","petroff"],
+ "d2d4":["qgd","slav","qga","nimzo","kid","grunfeld","benoni"]}
+
 # Next book moves for the side to move; repeats act as weighting.
 static func options(name: String, played: Array, max_plies: int = 12) -> Array:
-    var result := []
-    if played.size() >= max_plies: return result
+    if played.size() >= max_plies: return []
     var board := _start()
     for uci in played: _play(board, uci)
     var here := "".join(board)
-    for line in repertoire(name)[played.size() % 2]:
+    var own: Array = repertoire(name)[played.size() % 2]
+    var result := _matches(own, here, played.size(), max_plies)
+    if result.is_empty() and played.size() % 2 == 0 and MAIN.has(played[0] if not played.is_empty() else ""):
+        if own.any(func(line): return LINES[line].begins_with(played[0])):
+            result = _matches(MAIN[played[0]], here, played.size(), max_plies)
+    return result
+
+static func _matches(lines: Array, here: String, ply: int, max_plies: int) -> Array:
+    var result := []
+    for line in lines:
         var moves: PackedStringArray = LINES[line].split(" ")
         var positions := _positions(line)
-        for i in range(played.size() % 2, mini(moves.size(), max_plies), 2):
+        for i in range(ply % 2, mini(moves.size(), max_plies), 2):
             if positions[i] == here:
                 result.append(moves[i])
                 break

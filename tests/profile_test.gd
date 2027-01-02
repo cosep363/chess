@@ -63,6 +63,15 @@ func run() -> void:
     assert(Book.options("Vincent Keymer", ["g2g3","d7d5","g1f3","g8f6"]).has("f1g2"), "reordered Reti")
     assert(Book.options("Magnus Carlsen", ["h2h4"]).is_empty())
 
+    # A White player still has a main-line answer to defences outside the personal repertoire.
+    assert(Book.options("Bobby Fischer", ["e2e4","c7c6"]).has("d2d4"), "answer to the Caro-Kann")
+    assert(Book.options("Bobby Fischer", ["e2e4","e7e6"]).has("d2d4"), "answer to the French")
+    assert(Book.options("Anish Giri", ["d2d4","g8f6","c2c4","g7g6"]).has("b1c3"), "answer to the King's Indian")
+    # Own repertoire comes first.
+    assert(Book.options("Bobby Fischer", ["e2e4","e7e5"]) == ["g1f3","g1f3"])
+    # No borrowed lines after a first move this player never plays.
+    assert(Book.options("Bobby Fischer", ["d2d4","d7d5"]).is_empty())
+
     game.new_game()
     var ranked: Array = Coach.analyze(game, "w")
     var by := {}
