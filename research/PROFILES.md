@@ -1,6 +1,8 @@
-# Proposed AI profiles (for review)
+# AI profiles
 
-Nothing in the game has changed yet. Sources and evidence for every real player are in `legends.md`, `gms.md` and `creators.md`.
+**Update:** 11 players now have real game files measured (`game_stats.md`). Their sacrifice, trade and structure numbers in `scripts/play_style.gd` average those with the ones below, and their opening books come from the games. The tables below are the original proposal.
+
+Sources and evidence for every real player are in `legends.md`, `gms.md` and `creators.md`.
 
 ## How to read the numbers
 Scale 1 (low) to 5 (high). **These numbers are design choices that interpret the research. They are not measurements.** No game files were analysed.

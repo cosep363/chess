@@ -1,4 +1,5 @@
 extends RefCounted
+const Data = preload("res://scripts/repertoire_data.gd")
 # Repertoires in UCI. Real players: well-known preferences (not a game database). Fictional: seeded by name.
 
 const LINES := {
@@ -139,11 +140,40 @@ static func options(name: String, played: Array, max_plies: int = 12) -> Array:
     var board := _start()
     for uci in played: _play(board, uci)
     var here := "".join(board)
+    var real := _recorded(name, here, played.size())
+    if not real.is_empty(): return real
     var own: Array = repertoire(name)[played.size() % 2]
     var result := _matches(own, here, played.size(), max_plies)
     if result.is_empty() and played.size() % 2 == 0 and MAIN.has(played[0] if not played.is_empty() else ""):
         if own.any(func(line): return LINES[line].begins_with(played[0])):
             result = _matches(MAIN[played[0]], here, played.size(), max_plies)
+    return result
+
+# What the player actually chose in this position, repeated in proportion.
+static var _real := {}
+
+static func _recorded(name: String, here: String, ply: int) -> Array:
+    var who := "GothamChess" if name == "Levy Rozman (GothamChess)" else name
+    if not Data.BOOKS.has(who): return []
+    var side := "w" if ply % 2 == 0 else "b"
+    var id := who + side
+    if not _real.has(id):
+        var index := {}
+        for prefix in Data.BOOKS[who][side]:
+            var board := _start()
+            if prefix != "":
+                for uci in str(prefix).split(" "): _play(board, uci)
+            var position := "".join(board)
+            if not index.has(position): index[position] = {}
+            for move in Data.BOOKS[who][side][prefix]:
+                index[position][move] = int(index[position].get(move, 0)) + int(Data.BOOKS[who][side][prefix][move])
+        _real[id] = index
+    var counts: Dictionary = _real[id].get(here, {})
+    var total := 0
+    for move in counts: total += counts[move]
+    var result := []
+    for move in counts:
+        for i in range(maxi(1, roundi(counts[move] * 20.0 / total))): result.append(move)
     return result
 
 static func _matches(lines: Array, here: String, ply: int, max_plies: int) -> Array:

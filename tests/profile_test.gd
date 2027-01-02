@@ -1,6 +1,7 @@
 extends SceneTree
 const Style = preload("res://scripts/play_style.gd")
 const Book = preload("res://scripts/opening_book.gd")
+const Data = preload("res://scripts/repertoire_data.gd")
 const Coach = preload("res://scripts/coach.gd")
 const Catalog = preload("res://scripts/experience_catalog.gd")
 const Tournament = preload("res://scripts/tournament.gd")
@@ -17,6 +18,23 @@ func entry(id: int, score: int, extra: Dictionary = {}) -> Dictionary:
 
 func choose(name: String, a: Dictionary, b: Dictionary) -> int:
     return Style.pick(name, 2700, [a, b], a.move).id
+
+# Plays moves straight onto the board; committing them would analyse each one.
+func replay(game, start: Array, rights: Dictionary, moves: Array, label: String) -> void:
+    game.board = start.duplicate(true)
+    game.castling = rights.duplicate()
+    game.en_passant = Vector2i(-1,-1)
+    game.turn = "w"
+    for uci in moves:
+        var found := {}
+        for m in game._legal_move_records(game.board, game.turn):
+            if Stockfish.move_uci(m) == uci: found = m
+        assert(not found.is_empty(), "illegal book move " + uci + " in " + label)
+        var next: Dictionary = game._apply_to_state(game.board, found, game.turn, game.en_passant, game.castling, game.halfmove_clock, game.fullmove_number)
+        game.board = next.board
+        game.en_passant = next.ep
+        game.castling = next.rights
+        game.turn = "b" if game.turn == "w" else "w"
 
 func run() -> void:
     create_timer(60).timeout.connect(func(): quit(1))
@@ -48,29 +66,38 @@ func run() -> void:
     await process_frame
 
     # Every book line must be legal.
+    game.new_game()
+    var start: Array = game.board.duplicate(true)
+    var rights: Dictionary = game.castling.duplicate()
     for key in Book.LINES:
-        game.new_game()
-        game.game_mode = "local"
-        for uci in str(Book.LINES[key]).split(" "):
-            var found := {}
-            for m in game._legal_move_records(game.board, game.turn):
-                if Stockfish.move_uci(m) == uci: found = m
-            assert(not found.is_empty(), "illegal book move " + uci + " in " + key)
-            game._commit_move(found)
+        replay(game, start, rights, Array(str(Book.LINES[key]).split(" ")), key)
 
     # The same position reached in another order is still in the book.
-    assert(Book.options("Ding Liren", ["d2d4","e7e6","c2c4","g8f6","b1c3"]).has("f8b4"), "transposition")
+    assert(Book.options("Robert Hess", ["d2d4","e7e6","c2c4","g8f6","b1c3"]).has("f8b4"), "transposition")
     assert(Book.options("Vincent Keymer", ["g2g3","d7d5","g1f3","g8f6"]).has("f1g2"), "reordered Reti")
-    assert(Book.options("Magnus Carlsen", ["h2h4"]).is_empty())
+    assert(Book.options("Magnus Carlsen", ["h2h4","h7h5","h1h2"]).is_empty())
 
     # A White player still has a main-line answer to defences outside the personal repertoire.
-    assert(Book.options("Bobby Fischer", ["e2e4","c7c6"]).has("d2d4"), "answer to the Caro-Kann")
-    assert(Book.options("Bobby Fischer", ["e2e4","e7e6"]).has("d2d4"), "answer to the French")
-    assert(Book.options("Anish Giri", ["d2d4","g8f6","c2c4","g7g6"]).has("b1c3"), "answer to the King's Indian")
-    # Own repertoire comes first.
-    assert(Book.options("Bobby Fischer", ["e2e4","e7e5"]) == ["g1f3","g1f3"])
-    # No borrowed lines after a first move this player never plays.
-    assert(Book.options("Bobby Fischer", ["d2d4","d7d5"]).is_empty())
+    assert(Book.options("Viswanathan Anand", ["e2e4","c7c6"]).has("d2d4"), "answer to the Caro-Kann")
+    assert(Book.options("Viswanathan Anand", ["e2e4","e7e6"]).has("d2d4"), "answer to the French")
+    assert(Book.options("Hrant Melkumyan", ["d2d4","g8f6","c2c4","g7g6"]).has("b1c3"), "answer to the King's Indian")
+    assert(Book.options("Viswanathan Anand", ["e2e4","e7e5"]) == ["g1f3","g1f3"])
+    assert(Book.options("Viswanathan Anand", ["d2d4","d7d5"]).is_empty())
+
+    # Players with game files follow what they really played, in proportion.
+    var first: Array = Book.options("Bobby Fischer", [])
+    assert(first.count("e2e4") > first.size() * 3 / 4, "Fischer: best by test")
+    var reply: Array = Book.options("Mikhail Tal", ["e2e4"])
+    assert(reply.count("c7c5") > reply.count("e7e5"), "Tal preferred the Sicilian")
+    assert(Book.options("José Raúl Capablanca", ["d2d4"]).size() > 0)
+    assert(Book.options("Bobby Fischer", ["e2e4","c7c5","g1f3","d7d6","d2d4","c5d4","f3d4","g8f6","b1c3","a7a6"], 16).has("f1c4"), "the Sozin")
+    # Every recorded book move is legal where it is offered.
+    for who in Data.BOOKS:
+        for side in ["w","b"]:
+            var prefixes: Array = Data.BOOKS[who][side].keys()
+            for n in range(0, prefixes.size(), maxi(1, prefixes.size() / 12)):
+                var line: Array = [] if prefixes[n] == "" else Array(str(prefixes[n]).split(" "))
+                replay(game, start, rights, line + Data.BOOKS[who][side][prefixes[n]].keys().slice(0,1), who)
 
     game.new_game()
     var ranked: Array = Coach.analyze(game, "w")

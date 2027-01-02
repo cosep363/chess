@@ -1,17 +1,18 @@
 extends RefCounted
 const Stockfish = preload("res://scripts/stockfish_service.gd")
 # Middlegame tendencies, used only to choose between moves the search rates as close.
-# Interpretations of the research in research/PROFILES.md, not measurements.
+# From research/PROFILES.md. Sacrifice, trade and structure are averaged with
+# research/game_stats.md for players with game files; the rest is interpretation.
 # attack, sacrifice, trade, structure, defence, endgame, risk; 1 (low) to 5 (high), 3 neutral.
 # Names not listed (the generic bots) are strength levels only.
 const PROFILES := {
- "Bobby Fischer":[4,2,3,4,4,5,3], "Mikhail Tal":[5,5,1,2,3,3,5], "José Raúl Capablanca":[2,1,5,5,4,5,1],
- "Magnus Carlsen":[3,2,4,4,5,5,2], "Hikaru Nakamura":[4,3,3,3,5,4,3], "GothamChess":[3,3,3,3,3,2,3], "WittyAlien":[5,5,1,1,2,2,5],
- "Fabiano Caruana":[3,2,3,4,4,4,3], "Arjun Erigaisi":[4,4,1,2,3,3,5], "R. Praggnanandhaa":[3,3,3,3,4,3,4],
- "Gukesh Dommaraju":[3,3,2,3,4,3,4], "Ding Liren":[2,2,3,4,5,4,2], "Alireza Firouzja":[5,4,2,2,3,4,5],
- "Viswanathan Anand":[4,3,3,3,4,3,3], "Anish Giri":[2,1,4,5,5,4,1], "Wesley So":[2,1,4,5,5,5,1],
+ "Bobby Fischer":[4,4,4,4,4,5,3], "Mikhail Tal":[5,4,2,3,3,3,5], "José Raúl Capablanca":[2,1,5,5,4,5,1],
+ "Magnus Carlsen":[3,4,5,4,5,5,2], "Hikaru Nakamura":[4,2,3,2,5,4,3], "GothamChess":[3,3,3,3,3,2,3], "WittyAlien":[5,5,1,1,2,2,5],
+ "Fabiano Caruana":[3,3,2,2,4,4,3], "Arjun Erigaisi":[4,4,1,2,3,3,5], "R. Praggnanandhaa":[3,3,3,3,4,3,4],
+ "Gukesh Dommaraju":[3,3,2,3,4,3,4], "Ding Liren":[2,3,4,3,5,4,2], "Alireza Firouzja":[5,4,1,2,3,4,5],
+ "Viswanathan Anand":[4,3,3,3,4,3,3], "Anish Giri":[2,1,5,4,5,4,1], "Wesley So":[2,3,5,4,5,5,1],
  "Nodirbek Abdusattorov":[3,3,3,3,4,4,3], "Vincent Keymer":[2,2,4,5,3,4,2], "Judit Polgár":[5,5,1,2,2,3,5],
- "Ian Nepomniachtchi":[4,3,3,3,3,3,4], "Hou Yifan":[3,3,3,3,3,4,3],
+ "Ian Nepomniachtchi":[4,4,3,4,3,3,4], "Hou Yifan":[3,3,3,3,3,4,3],
  "Alexandra Botez":[4,4,3,2,3,3,4], "Andrea Botez":[4,3,3,2,2,2,3], "Anna Cramling":[3,2,3,3,3,2,3],
  "Eric Rosen":[4,4,3,2,4,3,3], "Aman Hambleton":[3,2,3,3,3,3,3], "Benjamin Bok":[3,3,3,3,3,3,3],
  "Robert Hess":[3,2,3,3,3,3,2], "David Howell":[2,2,4,4,4,4,2], "Alexei Shirov":[5,5,2,2,2,4,5], "Hrant Melkumyan":[2,2,4,4,4,4,2],
