@@ -26,29 +26,11 @@ const TEACHERS := [
     {"name":"José Raúl Capablanca", "role":"Position and endgames", "intro":"Modelled on Capablanca's games: place pieces naturally, simplify and convert.", "source":""}
 ]
 
+const Evaluation = preload("res://scripts/evaluation.gd")
+
 # Scores are in centipawns from the side-to-move's perspective.
 static func evaluate(b: Array, color: String) -> int:
-    var total := 0
-    for r in range(8):
-        for c in range(8):
-            var p: String = b[r][c]
-            if p == ".": continue
-            var white := p == p.to_upper()
-            var kind := p.to_lower()
-            var rank := 7-r if white else r
-            var center := 7 - (absi(2*c-7) + absi(2*r-7)) / 2
-            var bonus := 0
-            match kind:
-                "p": bonus = rank * 9 + (center * 5 if c >= 2 and c <= 5 else 0)
-                "n": bonus = center * 12 - (15 if rank == 0 else 0)
-                "b": bonus = center * 6 - (12 if rank == 0 else 0)
-                "r": bonus = 18 if rank == 6 else 0
-                "q": bonus = center * 3
-                "k":
-                    bonus = 24 if rank == 0 and c in [2,6] else 0
-            var value: int = VALUES[kind] + bonus
-            total += value if white else -value
-    return total if color == "w" else -total
+    return Evaluation.evaluate(b, color)
 
 # Two-ply minimax. All candidates and replies use the game's legal move generator.
 static func pawn_files(b: Array, color: String) -> Array:
@@ -67,6 +49,23 @@ static func pawn_islands(files: Array) -> int:
         if files[c] > 0 and (c == 0 or files[c-1] == 0):
             islands += 1
     return islands
+
+# Stops at the first legal move; mate testing does not need the whole list.
+static func _can_escape(game, state: Dictionary, color: String) -> bool:
+    var mine := color == "w"
+    var own: Array = []
+    for r in range(8):
+        for c in range(8):
+            var p: String = state.board[r][c]
+            if p == "." or (p == p.to_upper()) != mine: continue
+            # A king step is the likeliest way out, so try it first.
+            if p.to_lower() == "k": own.push_front(Vector2i(r,c))
+            else: own.append(Vector2i(r,c))
+    for from in own:
+        for m in game._pseudo_moves(state.board, color, from, state.ep, state.rights):
+            var next: Dictionary = game._apply_to_state(state.board, m, color, state.ep, state.rights, state.half, state.full)
+            if not game._in_check(next.board, color): return true
+    return false
 
 static func analyze(game, color: String) -> Array:
     var root := {"board":game.board, "ep":game.en_passant, "rights":game.castling,
@@ -113,7 +112,13 @@ static func analyze(game, color: String) -> Array:
             score = 100000
             for reply in replies:
                 var leaf: Dictionary = game._apply_to_state(after.board, reply, enemy, after.ep, after.rights, after.half, after.full)
+                # Finish any exchange on the square just moved to, and notice being mated.
                 var leaf_score := evaluate(leaf.board, color)
+                if game._in_check(leaf.board, color) and not _can_escape(game, leaf, color):
+                    leaf_score = -100000
+                elif leaf_score < score:
+                    # An exchange can only raise the score, so skip it when this reply cannot be the worst.
+                    leaf_score += Evaluation.exchange(leaf.board, reply.to, color)
                 if leaf_score < score:
                     score = leaf_score
                     var replying_piece: String = after.board[reply.from.x][reply.from.y]

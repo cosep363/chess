@@ -45,7 +45,7 @@ static func choose(elo: int, local: Array, lines: Array, best: String, recapture
     ordered.sort_custom(func(a,b): return a.score > b.score)
     var top: Dictionary = ordered[0]
     var first: Dictionary = features[top.move]
-    if top.score == 99999 and elo >= 600: return {"move":top.move, "mistake":false}
+    if top.score >= 99999 and elo >= 600: return {"move":top.move, "mistake":false}
     if first.move.to == recapture and first.capture > 0: return {"move":top.move, "mistake":false}
 
     var settings := level(elo)

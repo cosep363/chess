@@ -2754,6 +2754,11 @@ func _computer_move() -> void:
         var elo := _opponent_elo()
         stockfish.request(_engine_snapshot(),elo,position_version)
         return
+    # Without Stockfish, weaker opponents still err the believable way.
+    var elo_now := _opponent_elo()
+    if elo_now < preload("res://scripts/human_error.gd").LIMIT:
+        var lines := cached_ranked.map(func(e): return {"move":Stockfish.move_uci(e.move), "score":e.score})
+        if _play_choice(str(lines[0].move), lines): return
     if game_mode == "tournament":
         var level := 8
         if is_instance_valid(tournament_view):
@@ -2794,7 +2799,7 @@ func _computer_move() -> void:
             if loss >= 100 and loss <= 250:
                 mistakes.append(candidate)
         if not mistakes.is_empty():
-            choice = mistakes[randi() % mistakes.size()]
+            choice = mistakes[bot_rng.randi_range(0, mistakes.size() - 1)]
     _commit_move(choice.move)
 
 
@@ -2937,6 +2942,24 @@ func _opponent_elo() -> int:
 func _rated_opponent_name() -> String:
     return _bot_name() + " · " + str(_opponent_elo()) + (" · Bot" if play_style == "bot" else " · Coach") + (" · Local fallback" if engine_fallback or Stockfish.executable().is_empty() else "")
 
+# Applies skill, style and adaptation to scored candidates; false if the move is unknown.
+func _play_choice(best: String, lines: Array) -> bool:
+    var recapture := Vector2i(-1,-1)
+    if not history.is_empty() and history[-1].before.board[history[-1].move.to.x][history[-1].move.to.y] != ".":
+        recapture = history[-1].move.to
+    var skill: Dictionary = preload("res://scripts/human_error.gd").choose(_opponent_elo(), cached_ranked, lines, best, recapture, bot_rng)
+    var chosen: Dictionary = {}
+    if skill.mistake:
+        # A mistake is played as is; style must not quietly repair it.
+        for candidate in cached_ranked:
+            if Stockfish.move_uci(candidate.move) == skill.move: chosen = candidate.move
+    else:
+        chosen = preload("res://scripts/play_style.gd").from_engine(_opponent_name(), _opponent_elo(), cached_ranked, lines, skill.move, _adaptation())
+    if not chosen.is_empty():
+        _commit_move(chosen)
+        return true
+    return false
+
 func _on_stockfish_move(version: int, uci: String, lines: Array = []) -> void:
     if version != position_version or not game_ui.visible or game_over or not _computer_controls_turn(): return
     # Opening preferences are legal, fixed replies to common first moves.
@@ -2947,20 +2970,7 @@ func _on_stockfish_move(version: int, uci: String, lines: Array = []) -> void:
             if Stockfish.move_uci(alternative.move) == preferred:
                 _commit_move(alternative.move)
                 return
-    var recapture := Vector2i(-1,-1)
-    if not history.is_empty() and history[-1].before.board[history[-1].move.to.x][history[-1].move.to.y] != ".":
-        recapture = history[-1].move.to
-    var skill: Dictionary = preload("res://scripts/human_error.gd").choose(_opponent_elo(), cached_ranked, lines, uci, recapture, bot_rng)
-    var chosen: Dictionary = {}
-    if skill.mistake:
-        # A mistake is played as is; style must not quietly repair it.
-        for candidate in cached_ranked:
-            if Stockfish.move_uci(candidate.move) == skill.move: chosen = candidate.move
-    else:
-        chosen = preload("res://scripts/play_style.gd").from_engine(_opponent_name(), _opponent_elo(), cached_ranked, lines, skill.move, _adaptation())
-    if not chosen.is_empty():
-        _commit_move(chosen)
-        return
+    if _play_choice(uci, lines): return
     engine_failed_version = version
     engine_fallback = true
     feedback_title.text = "Engine fallback"

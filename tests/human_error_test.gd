@@ -52,6 +52,8 @@ func run() -> void:
     assert(taken.mistakes > 0, "a non-capture is not a recapture")
     var mating := [{"move":uci(best),"score":99999}, {"move":uci(grab),"score":50}]
     assert(tally(600, local, mating)[uci(best)] == 2000, "mate in one")
+    var local_mate := [{"move":uci(best),"score":100000}, {"move":uci(grab),"score":50}]
+    assert(tally(600, local, local_mate)[uci(best)] == 2000, "backup evaluator's mate score")
     # Longer mates are easy to miss.
     var deep := [{"move":uci(best),"score":99993}, {"move":uci(grab),"score":400}]
     assert(tally(300, local, deep).mistakes > 0)
